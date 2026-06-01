@@ -895,8 +895,7 @@ fn sign_pss(state: &State, cmd_data: &[u8]) -> response::Message {
         msg: &[u8],
         salt_len: usize,
     ) -> pss::Signature {
-        let signing_key =
-            pss::SigningKey::<D>::new_with_salt_len(private_key.clone(), salt_len);
+        let signing_key = pss::SigningKey::<D>::new_with_salt_len(private_key.clone(), salt_len);
         let mut rng = rand::rng();
         signing_key
             .sign_prehash_with_rng(&mut rng, msg)
