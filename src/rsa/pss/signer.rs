@@ -21,6 +21,9 @@ where
     /// Verifying key which corresponds to this signer.
     verifying_key: VerifyingKey<S>,
 
+    /// PSS salt length override. None uses digest length (default).
+    salt_len: Option<u16>,
+
     /// Algorithm used when signing messages
     _algorithm: PhantomData<S>,
 }
@@ -31,6 +34,23 @@ where
 {
     /// Create a new YubiHSM-backed RSA-PSS signer
     pub fn create(client: Client, signing_key_id: object::Id) -> Result<Self, Error> {
+        Self::create_inner(client, signing_key_id, None)
+    }
+
+    /// Create a new YubiHSM-backed RSA-PSS signer with an explicit salt length
+    pub fn create_with_salt_len(
+        client: Client,
+        signing_key_id: object::Id,
+        salt_len: u16,
+    ) -> Result<Self, Error> {
+        Self::create_inner(client, signing_key_id, Some(salt_len))
+    }
+
+    fn create_inner(
+        client: Client,
+        signing_key_id: object::Id,
+        salt_len: Option<u16>,
+    ) -> Result<Self, Error> {
         let public_key = client
             .get_public_key(signing_key_id)?
             .rsa()
@@ -42,6 +62,7 @@ where
             client,
             signing_key_id,
             verifying_key,
+            salt_len,
             _algorithm: PhantomData,
         })
     }
@@ -63,10 +84,18 @@ where
     S: SignatureAlgorithm,
 {
     fn try_sign(&self, msg: &[u8]) -> Result<Signature, Error> {
-        self.client
-            .sign_rsa_pss::<S>(self.signing_key_id, msg)?
-            .as_slice()
-            .try_into()
+        match self.salt_len {
+            Some(len) => self
+                .client
+                .sign_rsa_pss_with_salt_len::<S>(self.signing_key_id, msg, len)?
+                .as_slice()
+                .try_into(),
+            None => self
+                .client
+                .sign_rsa_pss::<S>(self.signing_key_id, msg)?
+                .as_slice()
+                .try_into(),
+        }
     }
 }
 

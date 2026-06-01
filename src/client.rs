@@ -1153,10 +1153,27 @@ impl Client {
         key_id: object::Id,
         data: &[u8],
     ) -> Result<rsa::pss::Signature, Error> {
-        let mut hasher = S::new();
-        hasher.update(data);
-        let digest = hasher.finalize();
+        let digest = S::digest(data);
+        let salt_len = digest.len() as u16;
+        self.sign_rsa_pss_raw::<S>(key_id, digest.as_slice(), salt_len)
+    }
 
+    pub(crate) fn sign_rsa_pss_with_salt_len<S: SignatureAlgorithm>(
+        &self,
+        key_id: object::Id,
+        data: &[u8],
+        salt_len: u16,
+    ) -> Result<rsa::pss::Signature, Error> {
+        let digest = S::digest(data);
+        self.sign_rsa_pss_raw::<S>(key_id, digest.as_slice(), salt_len)
+    }
+
+    fn sign_rsa_pss_raw<S: SignatureAlgorithm>(
+        &self,
+        key_id: object::Id,
+        digest: &[u8],
+        salt_len: u16,
+    ) -> Result<rsa::pss::Signature, Error> {
         ensure!(
             digest.len() < rsa::pss::MAX_MESSAGE_SIZE,
             ErrorKind::ProtocolError,
@@ -1168,8 +1185,8 @@ impl Client {
             .send_command(SignPssCommand {
                 key_id,
                 mgf1_hash_alg: S::MGF_ALGORITHM,
-                salt_len: digest.as_slice().len() as u16,
-                digest: digest.as_slice().into(),
+                salt_len,
+                digest: digest.into(),
             })?
             .into())
     }
